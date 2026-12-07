@@ -3,6 +3,7 @@ import cors from 'cors';
 
 const PORT = process.env.PORT || 8787;
 const JAMENDO = process.env.JAMENDO_CLIENT_ID || '';
+const YT_KEY = process.env.YOUTUBE_API_KEY || '';
 const APP = 'surtal';
 const AUDIUS = 'https://api.audius.co/v1';
 const app = express();
@@ -59,7 +60,7 @@ async function jamendo(params) {
 const safe = (p) => p.catch(() => []);
 const lim = (v, d = 20) => Math.min(Math.max(parseInt(v) || d, 1), 50);
 
-app.get('/api/health', (_q, res) => res.json({ ok: true, jamendo: !!JAMENDO }));
+app.get('/api/health', (_q, res) => res.json({ ok: true, jamendo: !!JAMENDO, youtube: !!YT_KEY }));
 
 app.get('/api/trending', async (req, res) => {
   const limit = lim(req.query.limit);
@@ -115,6 +116,44 @@ app.get('/api/radio', async (req, res) => {
   ]);
   const tracks = interleave(a, j).sort(() => Math.random() - 0.5);
   res.json({ tracks });
+});
+
+
+const YT_LANG = {
+  hindi: { word: 'hindi songs', lang: 'hi' },
+  english: { word: 'english songs', lang: 'en' },
+  punjabi: { word: 'punjabi songs', lang: 'pa' },
+  haryanvi: { word: 'haryanvi songs', lang: 'hi' },
+  marathi: { word: 'marathi songs', lang: 'mr' },
+};
+const decode = (s) => String(s || '').replace(/&(amp|lt|gt|quot|#39);/g, (_m, c) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" }[c]));
+
+// Official YouTube Data API v3 search. Results are played with the official embedded player in the app.
+app.get('/api/yt/search', async (req, res) => {
+  if (!YT_KEY) return res.status(503).json({ error: 'not_configured', tracks: [] });
+  const l = YT_LANG[String(req.query.lang || 'hindi')] || YT_LANG.hindi;
+  const q = String(req.query.q || '').trim();
+  const params = new URLSearchParams({
+    part: 'snippet', type: 'video', videoCategoryId: '10', videoEmbeddable: 'true', videoSyndicated: 'true',
+    safeSearch: 'moderate', maxResults: String(lim(req.query.limit, 20)), regionCode: 'IN',
+    relevanceLanguage: l.lang, q: q ? `${q} ${l.word}` : `top ${l.word}`, key: YT_KEY,
+  });
+  try {
+    const j = await getJSON(`https://www.googleapis.com/youtube/v3/search?${params}`, 600000);
+    const tracks = (j.items || []).filter((i) => i.id && i.id.videoId).map((i) => ({
+      id: i.id.videoId,
+      source: 'youtube',
+      title: decode(i.snippet.title),
+      artist: decode(i.snippet.channelTitle),
+      art: i.snippet.thumbnails?.high?.url || i.snippet.thumbnails?.medium?.url || i.snippet.thumbnails?.default?.url || '',
+      duration: 0,
+      url: '',
+    }));
+    res.json({ tracks });
+  } catch (e) {
+    const quota = /403|429/.test(String(e.message));
+    res.status(quota ? 429 : 502).json({ error: quota ? 'quota' : 'upstream', tracks: [] });
+  }
 });
 
 app.get('/api/lyrics', async (req, res) => {
