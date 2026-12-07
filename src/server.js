@@ -6,6 +6,7 @@ const JAMENDO = process.env.JAMENDO_CLIENT_ID || '';
 const APP = 'surtal';
 const AUDIUS = 'https://api.audius.co/v1';
 const app = express();
+app.set('trust proxy', true);
 app.use(cors());
 
 const cache = new Map();
