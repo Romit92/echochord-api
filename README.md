@@ -1,6 +1,6 @@
-# Surtal API
+# Echochord API
 
-Small Node service behind the Surtal app. It searches and streams free music from Audius and Jamendo, and looks up lyrics from LRCLIB.
+Small Node service behind the Echochord app. It searches and streams free music from Audius and Jamendo, and looks up lyrics from LRCLIB.
 
 ## Run
 
