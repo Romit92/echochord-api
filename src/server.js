@@ -4,7 +4,7 @@ import cors from 'cors';
 const PORT = process.env.PORT || 8787;
 const JAMENDO = process.env.JAMENDO_CLIENT_ID || '';
 const YT_KEY = process.env.YOUTUBE_API_KEY || '';
-const APP = 'surtal';
+const APP = 'echochord';
 const AUDIUS = 'https://api.audius.co/v1';
 const app = express();
 app.set('trust proxy', true);
@@ -164,7 +164,7 @@ app.get('/api/lyrics', async (req, res) => {
   if (!title) return res.json({ plain: '', synced: '' });
   try {
     const q = new URLSearchParams({ track_name: title, artist_name: artist });
-    const r = await fetch(`https://lrclib.net/api/get?${q}`, { headers: { 'user-agent': 'surtal/0.1' } });
+    const r = await fetch(`https://lrclib.net/api/get?${q}`, { headers: { 'user-agent': 'echochord/0.1' } });
     if (!r.ok) return res.json({ plain: '', synced: '' });
     const j = await r.json();
     res.json({ plain: j.plainLyrics || '', synced: j.syncedLyrics || '' });
@@ -186,4 +186,4 @@ function interleave(a, b) {
   return out;
 }
 
-app.listen(PORT, () => console.log(`surtal backend on :${PORT}`));
+app.listen(PORT, () => console.log(`echochord backend on :${PORT}`));
