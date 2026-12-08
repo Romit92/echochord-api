@@ -131,25 +131,27 @@ const decode = (s) => String(s || '').replace(/&(amp|lt|gt|quot|#39);/g, (_m, c)
 // Official YouTube Data API v3 search. Results are played with the official embedded player in the app.
 app.get('/api/yt/search', async (req, res) => {
   if (!YT_KEY) return res.status(503).json({ error: 'not_configured', tracks: [] });
-  const l = YT_LANG[String(req.query.lang || 'hindi')] || YT_LANG.hindi;
+  const langKey = String(req.query.lang || 'all');
+  const l = YT_LANG[langKey] || null;
   const q = String(req.query.q || '').trim();
+  const mixed = req.query.kind === 'mixed';
   const params = new URLSearchParams({
-    part: 'snippet', type: 'video', videoCategoryId: '10', videoEmbeddable: 'true', videoSyndicated: 'true',
-    safeSearch: 'moderate', maxResults: String(lim(req.query.limit, 20)), regionCode: 'IN',
-    relevanceLanguage: l.lang, q: q ? `${q} ${l.word}` : `top ${l.word}`, key: YT_KEY,
+    part: 'snippet', type: mixed ? 'video,channel,playlist' : 'video', safeSearch: 'moderate',
+    maxResults: String(lim(req.query.limit, mixed ? 30 : 20)), regionCode: 'IN',
+    q: q ? (l ? `${q} ${l.word}` : q) : `top ${l ? l.word : 'songs'}`, key: YT_KEY,
   });
+  if (!mixed) { params.set('videoCategoryId', '10'); params.set('videoEmbeddable', 'true'); params.set('videoSyndicated', 'true'); }
+  if (l) params.set('relevanceLanguage', l.lang);
+  const thumb = (i) => i.snippet.thumbnails?.high?.url || i.snippet.thumbnails?.medium?.url || i.snippet.thumbnails?.default?.url || '';
   try {
     const j = await getJSON(`https://www.googleapis.com/youtube/v3/search?${params}`, 600000);
-    const tracks = (j.items || []).filter((i) => i.id && i.id.videoId).map((i) => ({
-      id: i.id.videoId,
-      source: 'youtube',
-      title: decode(i.snippet.title),
-      artist: decode(i.snippet.channelTitle),
-      art: i.snippet.thumbnails?.high?.url || i.snippet.thumbnails?.medium?.url || i.snippet.thumbnails?.default?.url || '',
-      duration: 0,
-      url: '',
+    const items = j.items || [];
+    const tracks = items.filter((i) => i.id && i.id.videoId).map((i) => ({
+      id: i.id.videoId, source: 'youtube', title: decode(i.snippet.title), artist: decode(i.snippet.channelTitle), art: thumb(i), duration: 0, url: '',
     }));
-    res.json({ tracks });
+    const artists = items.filter((i) => i.id && i.id.channelId).map((i) => ({ id: i.id.channelId, name: decode(i.snippet.title), art: thumb(i) }));
+    const playlists = items.filter((i) => i.id && i.id.playlistId).map((i) => ({ id: i.id.playlistId, name: decode(i.snippet.title), by: decode(i.snippet.channelTitle), art: thumb(i) }));
+    res.json({ tracks, artists, playlists });
   } catch (e) {
     const quota = /403|429/.test(String(e.message));
     res.status(quota ? 429 : 502).json({ error: quota ? 'quota' : 'upstream', tracks: [] });
